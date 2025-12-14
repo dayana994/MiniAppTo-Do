@@ -1,0 +1,313 @@
+@page "/todo"
+@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
+
+<style>
+    .todo-container {
+        max-width: 600px;
+        margin: 2rem auto;
+        padding: 2rem;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .todo-header {
+        text-align: center;
+        color: white;
+        margin-bottom: 2rem;
+    }
+
+    .todo-header h1 {
+        font-size: 2.5rem;
+        font-weight: bold;
+        margin-bottom: 0.5rem;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .todo-counter {
+        background: rgba(255, 255, 255, 0.2);
+        backdrop-filter: blur(10px);
+        padding: 0.5rem 1.5rem;
+        border-radius: 20px;
+        display: inline-block;
+        font-size: 1.1rem;
+        color: white;
+        font-weight: 600;
+    }
+
+    .input-card {
+        background: white;
+        border-radius: 15px;
+        padding: 1.5rem;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        margin-bottom: 2rem;
+    }
+
+    .task-input {
+        border: 2px solid #e0e0e0;
+        border-radius: 10px;
+        padding: 0.75rem 1rem;
+        font-size: 1rem;
+        transition: all 0.3s ease;
+    }
+
+    .task-input:focus {
+        border-color: #667eea;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .btn-add {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        border-radius: 10px;
+        padding: 0.75rem 2rem;
+        font-weight: 600;
+        color: white;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+
+    .btn-add:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+    }
+
+    .btn-add:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .tasks-container {
+        max-height: 500px;
+        overflow-y: auto;
+        padding-right: 0.5rem;
+    }
+
+    .task-card {
+        background: white;
+        border-radius: 12px;
+        padding: 1.25rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        transition: all 0.3s ease;
+        animation: slideIn 0.3s ease;
+    }
+
+    .task-card:hover {
+        transform: translateX(5px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
+    }
+
+    @@keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .task-text {
+        flex: 1;
+        font-size: 1.1rem;
+        color: #333;
+        margin: 0;
+        padding-right: 1rem;
+        word-break: break-word;
+    }
+
+    .btn-delete {
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        border: none;
+        border-radius: 8px;
+        padding: 0.5rem 1rem;
+        color: white;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 8px rgba(245, 87, 108, 0.3);
+    }
+
+    .btn-delete:hover {
+        transform: scale(1.05);
+        box-shadow: 0 4px 12px rgba(245, 87, 108, 0.5);
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 3rem 2rem;
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+    }
+
+    .empty-icon {
+        font-size: 4rem;
+        margin-bottom: 1rem;
+        opacity: 0.5;
+    }
+
+    .empty-text {
+        color: #666;
+        font-size: 1.2rem;
+    }
+
+    .tasks-container::-webkit-scrollbar {
+        width: 8px;
+    }
+
+    .tasks-container::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+    }
+
+    .tasks-container::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.3);
+        border-radius: 10px;
+    }
+
+    .tasks-container::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.5);
+    }
+</style>
+
+<div class="todo-container">
+    <div class="todo-header">
+        <h1>📝 Mis Tareas</h1>
+        <div class="todo-counter">
+            @if (tareas.Count == 0)
+            {
+                <span>Sin tareas pendientes</span>
+            }
+            else if (tareas.Count == 1)
+            {
+                <span>1 tarea pendiente</span>
+            }
+            else
+            {
+                <span>@tareas.Count tareas pendientes</span>
+            }
+        </div>
+    </div>
+
+    <div class="input-card">
+        <div class="d-flex gap-2">
+            <input type="text" 
+                   class="form-control task-input flex-grow-1" 
+                   placeholder="✏️ Escribe una nueva tarea..." 
+                   @bind="nuevaTarea" 
+                   @bind:event="oninput"
+                   @onkeydown="HandleKeyPress" />
+            <button class="btn btn-add" 
+                    type="button" 
+                    @onclick="AgregarTarea"
+                    disabled="@(string.IsNullOrWhiteSpace(nuevaTarea))">
+                ➕ Agregar
+            </button>
+        </div>
+    </div>
+
+    @if (tareas.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <p class="empty-text">¡Tu lista está vacía!<br />Agrega tu primera tarea para comenzar.</p>
+        </div>
+    }
+    else
+    {
+        <div class="tasks-container">
+            @foreach (var tarea in tareas)
+            {
+                <div class="task-card">
+                    <p class="task-text">✅ @tarea</p>
+                    <button class="btn btn-delete" 
+                            @onclick="() => EliminarTarea(tarea)"
+                            aria-label="Eliminar tarea">
+                        🗑️ Eliminar
+                    </button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<string> tareas = new List<string>();
+    private string nuevaTarea = string.Empty;
+    private IJSObjectReference? jsModule;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
+                "import", "./js/localStorage.js");
+            await CargarTareas();
+        }
+    }
+
+    private async Task CargarTareas()
+    {
+        if (jsModule != null)
+        {
+            var tareasGuardadas = await jsModule.InvokeAsync<string[]>("getTareas");
+            if (tareasGuardadas != null)
+            {
+                tareas = tareasGuardadas.ToList();
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task AgregarTarea()
+    {
+        if (!string.IsNullOrWhiteSpace(nuevaTarea))
+        {
+            tareas.Add(nuevaTarea.Trim());
+            nuevaTarea = string.Empty;
+            
+            if (jsModule != null)
+            {
+                await jsModule.InvokeVoidAsync("guardarTareas", tareas.ToArray());
+            }
+            
+            StateHasChanged();
+        }
+    }
+
+    private async Task EliminarTarea(string tarea)
+    {
+        tareas.Remove(tarea);
+        
+        if (jsModule != null)
+        {
+            await jsModule.InvokeVoidAsync("guardarTareas", tareas.ToArray());
+        }
+        
+        StateHasChanged();
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" || e.Code == "Enter")
+        {
+            await AgregarTarea();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (jsModule != null)
+        {
+            await jsModule.DisposeAsync();
+        }
+    }
+}
+
